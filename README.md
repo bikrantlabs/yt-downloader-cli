@@ -1,4 +1,4 @@
-Package the app: uv run pyinstaller --onefile --console --name "yt-down" --icon "icon.ico" --collect-all textual --collect-all yt_dlp main.py
+
 # yt-down 🎬
 
 A modern, GUI-like TUI YouTube downloader built with **Textual**, **yt-dlp**, and **FFmpeg**.
@@ -12,19 +12,6 @@ A modern, GUI-like TUI YouTube downloader built with **Textual**, **yt-dlp**, an
     ╚═╝       ╚═╝         ╚═════╝  ╚═════╝  ╚══╝╚══╝ ╚═╝  ╚═══╝
 ```
 
----
-
-## Features
-
-- 🎬 Download YouTube videos (mp4) at any resolution
-- 🎵 Extract audio only (MP3, M4A, Opus, FLAC)
-- 📊 Full format table — pick exact codec, resolution, bitrate
-- ⬇️ Real-time download progress bar with speed & ETA
-- 🔧 Auto-downloads FFmpeg on first run (no manual setup)
-- 📜 Download history (last 50 entries)
-- 🎯 Works with: regular videos, Shorts, playlists, and more
-
----
 
 ## Requirements
 
@@ -95,12 +82,12 @@ dist/yt-down.exe
 ```
 
 Copy `dist/yt-down.exe` anywhere — it's fully self-contained.
-On first launch it will download FFmpeg automatically into `~/.yt-down/bin/`.
+On first launch it will download FFmpeg and Deno.exe automatically into `~/.yt-down/bin/`.
 
 ### Quick one-liner (copy-paste ready)
 
 ```powershell
-uv sync --group dev && uv run pyinstaller --onefile --console --name yt-down --collect-all textual --collect-all yt_dlp main.py
+uv run pyinstaller --onefile --console --name "yt-down" --icon "icon.ico" --collect-all textual --collect-all yt_dlp main.py
 ```
 
 ---
