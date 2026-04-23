@@ -268,8 +268,15 @@ Footer {
 #format-title {
     color: $accent;
     text-style: bold;
-    margin-bottom: 1;
+    margin-bottom: 0;
     padding: 0 1;
+    width: 1fr;
+}
+
+#format-header {
+    height: auto;
+    margin-bottom: 1;
+    align: left middle;
 }
 
 #video-info-box {
@@ -296,6 +303,8 @@ Footer {
 
 .type-btn {
     width: 22;
+    height: 3;
+    content-align: center middle;
     margin-right: 1;
 }
 
@@ -370,7 +379,8 @@ DataTable > .datatable--even-row {
 }
 
 #download-btn {
-    width: 26;
+    width: 42;
+    height: 3;
     background: $success;
     color: $bg;
     text-style: bold;
@@ -385,6 +395,7 @@ DataTable > .datatable--even-row {
 
 #back-btn {
     width: 14;
+    height: 3;
     background: $panel;
     color: $muted;
     border: tall $border;
@@ -902,23 +913,38 @@ class FormatPickerScreen(Screen):
         self.url = url
         self.info = info
         self._mode = "video"
-        self._quality = "best"
+        self._quality = "auto"
         self._audio_fmt = "mp3"
         self._selected_format_id: str | None = None
         self._formats: list[dict] = info.get("formats", [])
+        self._row_format_ids: dict[object, str] = {}
 
     # ── data helpers ──────────────────────
     def _video_formats(self) -> list[dict]:
-        seen: dict[str, dict] = {}
+        all_video: list[dict] = []
+        mp4_h264: list[dict] = []
+
         for f in self._formats:
             if f.get("vcodec", "none") == "none":
                 continue
             h = f.get("height")
             if not h:
                 continue
-            key = str(h)
+
+            all_video.append(f)
+
+            ext = str(f.get("ext") or "").lower()
+            vcodec = str(f.get("vcodec") or "").lower()
+            if ext == "mp4" and vcodec.startswith("avc1"):
+                mp4_h264.append(f)
+
+        pool = mp4_h264 or all_video
+        seen: dict[str, dict] = {}
+        for f in pool:
+            key = str(f.get("height"))
             if key not in seen or (f.get("tbr") or 0) > (seen[key].get("tbr") or 0):
                 seen[key] = f
+
         return sorted(seen.values(), key=lambda x: x.get("height", 0), reverse=True)
 
     def _audio_formats(self) -> list[dict]:
@@ -944,7 +970,9 @@ class FormatPickerScreen(Screen):
 
         yield Header(show_clock=True)
         with ScrollableContainer(id="format-screen"):
-            yield Static("  ◈  SELECT FORMAT & QUALITY", id="format-title")
+            with Horizontal(id="format-header"):
+                yield Static("  ◈  SELECT FORMAT & QUALITY", id="format-title")
+                yield Button("← Back", id="back-btn")
             with Container(id="video-info-box"):
                 yield Static(f"  ▸  {title[:80]}", id="video-title-label")
                 yield Static(f"     ⏱ {dur_str}   👤 {uploader}", id="video-meta-label")
@@ -963,35 +991,34 @@ class FormatPickerScreen(Screen):
 
             yield DataTable(id="formats-table", cursor_type="row")
 
-            yield Static("  Quality / Output Format:", id="quality-label")
-            with Horizontal(id="quality-buttons"):
-                pass  # filled in on_mount
-
             with Horizontal(id="format-actions"):
-                yield Button("← Back", id="back-btn")
-                yield Button("⬇  DOWNLOAD", id="download-btn", variant="success")
+                yield Button(
+                    "⬇  DOWNLOAD MP4",
+                    id="download-btn",
+                    variant="success",
+                )
         yield Footer()
 
     def on_mount(self) -> None:
         self._populate_table()
-        self._populate_quality_buttons()
 
     # ── table ─────────────────────────────
     def _populate_table(self) -> None:
         table = self.query_one("#formats-table", DataTable)
         table.clear(columns=True)
+        self._row_format_ids = {}
         if self._mode == "video":
-            table.add_columns("Resolution", "FPS", "Video Codec", "Size", "Format ID")
+            table.add_columns("Resolution", "FPS", "Size")
             for f in self._video_formats():
                 h = f.get("height", "?")
                 fps = f.get("fps", "?")
-                vcodec = (f.get("vcodec") or "?")[:14]
                 size = f.get("filesize") or f.get("filesize_approx")
                 sz_str = f"{size / 1_048_576:.1f} MB" if size else "~?"
                 fid = f.get("format_id", "?")
-                table.add_row(f"{h}p", str(fps), vcodec, sz_str, fid)
+                row_key = table.add_row(f"{h}p", str(fps), sz_str)
+                self._row_format_ids[row_key] = str(fid)
         else:
-            table.add_columns("Codec", "Bitrate", "Sample Rate", "Size", "Format ID")
+            table.add_columns("Codec", "Bitrate", "Sample Rate", "Size")
             for f in self._audio_formats():
                 acodec = (f.get("acodec") or "?")[:14]
                 abr = f"{f.get('abr', '?')} kbps"
@@ -999,36 +1026,15 @@ class FormatPickerScreen(Screen):
                 size = f.get("filesize") or f.get("filesize_approx")
                 sz_str = f"{size / 1_048_576:.1f} MB" if size else "~?"
                 fid = f.get("format_id", "?")
-                table.add_row(acodec, abr, asr, sz_str, fid)
-
-    # ── quality buttons ───────────────────
-    def _populate_quality_buttons(self) -> None:
-        row = self.query_one("#quality-buttons", Horizontal)
-        for child in list(row.children):
-            child.remove()
-
-        if self._mode == "video":
-            opts = [
-                ("Best", "best"),
-                ("1080p", "1080"),
-                ("720p", "720"),
-                ("480p", "480"),
-                ("360p", "360"),
-            ]
-            current = self._quality
-        else:
-            opts = [("MP3", "mp3"), ("M4A", "m4a"), ("Opus", "opus"), ("FLAC", "flac")]
-            current = self._audio_fmt
-
-        for label, val in opts:
-            css = "quality-btn quality-btn-active" if val == current else "quality-btn"
-            row.mount(Button(label, id=f"qbtn-{val}", classes=css))
+                row_key = table.add_row(acodec, abr, asr, sz_str)
+                self._row_format_ids[row_key] = str(fid)
 
     # ── events ────────────────────────────
     @on(Button.Pressed, "#btn-mode-video")
     def switch_video(self) -> None:
         self._mode = "video"
-        self._quality = "best"
+        self._quality = "auto"
+        self._selected_format_id = None
         self.query_one("#btn-mode-video", Button).set_classes(
             "type-btn type-btn-active"
         )
@@ -1036,12 +1042,12 @@ class FormatPickerScreen(Screen):
             "type-btn type-btn-inactive"
         )
         self._populate_table()
-        self._populate_quality_buttons()
 
     @on(Button.Pressed, "#btn-mode-audio")
     def switch_audio(self) -> None:
         self._mode = "audio"
         self._audio_fmt = "mp3"
+        self._selected_format_id = None
         self.query_one("#btn-mode-video", Button).set_classes(
             "type-btn type-btn-inactive"
         )
@@ -1049,25 +1055,18 @@ class FormatPickerScreen(Screen):
             "type-btn type-btn-active"
         )
         self._populate_table()
-        self._populate_quality_buttons()
-
-    @on(Button.Pressed)
-    def on_any_button(self, event: Button.Pressed) -> None:
-        bid = event.button.id or ""
-        if bid.startswith("qbtn-"):
-            val = bid[len("qbtn-") :]
-            if self._mode == "video":
-                self._quality = val
-            else:
-                self._audio_fmt = val
-            self._populate_quality_buttons()
 
     @on(DataTable.RowSelected)
     def row_selected(self, event: DataTable.RowSelected) -> None:
         try:
-            table = self.query_one("#formats-table", DataTable)
-            row = table.get_row(event.row_key)
-            self._selected_format_id = str(row[-1])
+            fid = self._row_format_ids.get(event.row_key)
+            if fid:
+                self._selected_format_id = fid
+
+            if self._mode == "video":
+                table = self.query_one("#formats-table", DataTable)
+                row = table.get_row(event.row_key)
+                self._quality = str(row[0]).replace("p", "")
         except Exception:
             pass
 
@@ -1136,7 +1135,11 @@ class DownloadScreen(Screen):
         self._start_download()
 
     def _build_ydl_opts(self) -> dict:
-        outtmpl = str(DOWNLOADS_DIR / "%(title)s.%(ext)s")
+        outtmpl = (
+            str(DOWNLOADS_DIR / "%(title)s.mp4")
+            if self.mode == "video"
+            else str(DOWNLOADS_DIR / "%(title)s.%(ext)s")
+        )
         ffmpeg_loc = str(BIN_DIR)
         postprocessors: list[dict] = []
 
@@ -1151,11 +1154,15 @@ class DownloadScreen(Screen):
             )
         else:
             if self.format_id:
-                fmt = f"{self.format_id}+bestaudio/best"
-            elif self.quality == "best":
-                fmt = "bestvideo+bestaudio/best"
+                fmt = (
+                    f"{self.format_id}+bestaudio[ext=m4a]/"
+                    f"{self.format_id}+bestaudio/best"
+                )
             else:
-                fmt = f"bestvideo[height<={self.quality}]+bestaudio/best"
+                fmt = (
+                    "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
+                    "bestvideo[vcodec^=avc1]+bestaudio/best"
+                )
             postprocessors.append(
                 {
                     "key": "FFmpegVideoConvertor",
@@ -1223,10 +1230,16 @@ class DownloadScreen(Screen):
 
         log = self.query_one("#dl-log", RichLog)
         self.app.call_from_thread(log.write, "[yellow]  ▸ Starting download...[/yellow]")
-        self.app.call_from_thread(
-            log.write,
-            f"[dim]  Mode: {self.mode}  |  Quality: {self.quality}  |  Audio: {self.audio_fmt}[/dim]",
-        )
+        if self.mode == "video":
+            self.app.call_from_thread(
+                log.write,
+                f"[dim]  Mode: video  |  Target: MP4  |  Resolution: {self.quality}p[/dim]",
+            )
+        else:
+            self.app.call_from_thread(
+                log.write,
+                f"[dim]  Mode: audio  |  Format: {self.audio_fmt}[/dim]",
+            )
         self.app.call_from_thread(log.write, f"[dim]  Saving to: {DOWNLOADS_DIR}[/dim]")
 
         try:

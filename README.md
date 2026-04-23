@@ -1,3 +1,4 @@
+Package the app: uv run pyinstaller --onefile --console --name "yt-down" --icon "icon.ico" --collect-all textual --collect-all yt_dlp main.py
 # yt-down 🎬
 
 A modern, GUI-like TUI YouTube downloader built with **Textual**, **yt-dlp**, and **FFmpeg**.
