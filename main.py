@@ -609,7 +609,15 @@ ProgressBar > .bar--indeterminate {
 
 #fetch-bar {
     width: 100%;
-    margin-top: 1;
+    margin: 1;
+}
+/* Force the inner bar to respect width */
+#fetch-bar .bar--bar {
+    width: 100%;
+}
+
+ProgressBar {
+    width: 100%;
 }
 """
 
@@ -844,7 +852,13 @@ class FetchingScreen(Screen):
                 yield Static("⟳  Fetching video info...", id="fetch-title")
                 short_url = self.url[:55] + ("..." if len(self.url) > 55 else "")
                 yield Static(short_url, id="fetch-url")
-                yield ProgressBar(id="fetch-bar", total=None)
+                yield ProgressBar(
+                    id="fetch-bar",
+                    total=None,
+
+                    show_percentage=False,
+                    show_eta=False,
+                )
         yield Footer()
 
     def on_mount(self) -> None:
